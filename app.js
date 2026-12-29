@@ -2113,12 +2113,16 @@
   }
 
   function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, "&")
-      .replace(/</g, "<")
-      .replace(/>/g, ">")
-      .replace(/"/g, """)
-      .replace(/'/g, "'");
+    const map = {
+      "&": "\x26amp;",
+      "<": "\x26lt;",
+      ">": "\x26gt;",
+      '"': "\x26quot;",
+      "'": "\x26#39;"
+    };
+    return String(str).replace(/[&<>"']/g, function (ch) {
+      return map[ch];
+    });
   }
 
   // -------------------------------------------------------------------------
