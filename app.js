@@ -2,12 +2,13 @@
  * app.js
  * ---------------------------------------------------------------------------
  * Vanilla JS controller for the Check-In web application:
- *  - 11-question mobile-first quiz flow with smooth transitions & custom
+ *  - 12-question mobile-first quiz flow (including Energy) with custom
  *    0–100 dual-handle age range slider
  *  - Deterministic weighted scoring engine with Dynamic Rarity Weighting
- *  - Stylized Top 5 results view & Co-Front / Blurry detection
- *  - Persistent Check-In Log (localStorage) with saved result snapshots
- *  - Fronting Stats tracker with tie-inclusive counting
+ *  - Manual confirmation Results view (multi-select Top 5, full-roster picker,
+ *    discard option, and Save to Log)
+ *  - Cards Gallery tab for direct manual fronting logs (no quiz required)
+ *  - Backwards-compatible Log & Stats tabs (counting confirmed & manual logs)
  *  - Full Alter Manager CRUD, live aesthetic preview, JSON export/import
  */
 
@@ -21,14 +22,14 @@
   }
 
   // -------------------------------------------------------------------------
-  // 1. CONSTANTS & QUESTION DEFINITIONS
+  // 1. CONSTANTS & QUESTION DEFINITIONS (12 QUESTIONS)
   // -------------------------------------------------------------------------
   const STORAGE_KEYS = {
     ALTERS: "checkin_alters_v1",
     LOG: "checkin_log_v1"
   };
 
-  const COFRONT_THRESHOLD = 5; // Percentage points within #1 to flag co-front / tie
+  const COFRONT_THRESHOLD = 5; // Percentage points within #1 to flag co-front / blurry
 
   const CORNER_RADII = {
     sharp: "3px",
@@ -149,6 +150,23 @@
       }
     },
     {
+      id: "energy",
+      type: "scale",
+      label: "Energy",
+      shortLabel: "Energy",
+      weight: 1.0,
+      minLabel: "Sluggish",
+      midLabel: "",
+      maxLabel: "Energetic",
+      valueLabels: {
+        1: "Sluggish",
+        2: "Low energy",
+        3: "Moderate",
+        4: "High energy",
+        5: "Energetic"
+      }
+    },
+    {
       id: "groundedness",
       type: "scale",
       label: "Body groundedness",
@@ -208,9 +226,16 @@
     { id: "role", label: "Role instinct (1–5)", min: 1, max: 5 },
     { id: "clarity", label: "Mental clarity (1–5)", min: 1, max: 5 },
     { id: "talkativeness", label: "Talkativeness (1–5)", min: 1, max: 5 },
+    { id: "energy", label: "Energy (1–5)", min: 1, max: 5 },
     { id: "groundedness", label: "Body groundedness (1–5)", min: 1, max: 5 },
     { id: "bodyGender", label: "Body gender presentation (1–5)", min: 1, max: 5 }
   ];
+
+  // Lookup map of default alters for safe migration of missing new traits
+  const DEFAULT_ALTER_MAP = {};
+  (DATA.DEFAULT_ALTERS || []).forEach(function (a) {
+    DEFAULT_ALTER_MAP[a.id] = a;
+  });
 
   // -------------------------------------------------------------------------
   // 2. APPLICATION STATE & STORAGE
@@ -222,9 +247,17 @@
     quiz: {
       index: 0,
       answers: createEmptyAnswers(),
-      ageDraft: [18, 25], // Visual position of dual-handle slider before/during selection
+      ageDraft: [18, 25],
       viewingResults: false,
-      viewingLogEntryId: null
+      viewingLogEntryId: null,
+      pendingRun: null,
+      selectedIds: new Set(),
+      manualPickerOpen: false,
+      isSaved: false
+    },
+    cards: {
+      selectedIds: new Set(),
+      isLogging: false
     },
     editingAlterId: null,
     confirmCallback: null,
@@ -240,6 +273,7 @@
       role: null,
       clarity: null,
       talkativeness: null,
+      energy: null,
       groundedness: null,
       bodyGender: null,
       wants: [],
@@ -257,7 +291,17 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map(normalizeAlter);
+          let needsMigrationSave = false;
+          const normalized = parsed.map(function (a) {
+            if (!a.traits || !Object.prototype.hasOwnProperty.call(a.traits, "energy")) {
+              needsMigrationSave = true;
+            }
+            return normalizeAlter(a);
+          });
+          if (needsMigrationSave) {
+            saveAlters(normalized);
+          }
+          return normalized;
         }
       }
     } catch (err) {
@@ -316,8 +360,28 @@
     );
 
     const safeTraits = {};
+    const defaultMatch = alter.id ? DEFAULT_ALTER_MAP[alter.id] : null;
+
     TRAIT_EDITOR_META.forEach(function (meta) {
-      const val = alter.traits ? alter.traits[meta.id] : null;
+      const hasProp =
+        alter.traits && Object.prototype.hasOwnProperty.call(alter.traits, meta.id);
+
+      let val;
+      if (hasProp) {
+        val = alter.traits[meta.id];
+      } else if (
+        meta.id === "energy" &&
+        defaultMatch &&
+        defaultMatch.traits &&
+        Object.prototype.hasOwnProperty.call(defaultMatch.traits, "energy")
+      ) {
+        // Populate newly introduced default Energy scores for untouched default alters;
+        // custom or unknown alters safely fallback to null ("any")
+        val = defaultMatch.traits.energy;
+      } else {
+        val = null;
+      }
+
       if (Array.isArray(val) && val.length === 2) {
         const lo = clamp(Number(val[0]), meta.min, meta.max);
         const hi = clamp(Number(val[1]), meta.min, meta.max);
@@ -348,6 +412,7 @@
   const dom = {
     views: {
       quiz: document.getElementById("view-quiz"),
+      cards: document.getElementById("view-cards"),
       log: document.getElementById("view-log"),
       stats: document.getElementById("view-stats"),
       alters: document.getElementById("view-alters")
@@ -371,9 +436,24 @@
     resultsTitle: document.getElementById("results-title"),
     resultsTimestamp: document.getElementById("results-timestamp"),
     cofrontBanner: document.getElementById("cofront-banner"),
+    resultsInstruction: document.getElementById("results-instruction"),
     resultsCards: document.getElementById("results-cards"),
+    resultsManualSection: document.getElementById("results-manual-section"),
+    btnToggleManualPick: document.getElementById("btn-toggle-manual-pick"),
+    btnDiscardRun: document.getElementById("btn-discard-run"),
+    resultsManualPicker: document.getElementById("results-manual-picker"),
+    resultsManualChips: document.getElementById("results-manual-chips"),
     resultsFooterActions: document.getElementById("results-footer-actions"),
+    btnSaveLog: document.getElementById("btn-save-log"),
     btnRetakeQuiz: document.getElementById("btn-retake-quiz"),
+
+    // Cards Gallery
+    cardsSearch: document.getElementById("cards-search"),
+    cardsGallery: document.getElementById("cards-gallery"),
+    cardsStickyBar: document.getElementById("cards-sticky-bar"),
+    cardsSelectedNames: document.getElementById("cards-selected-names"),
+    btnCardsClear: document.getElementById("btn-cards-clear"),
+    btnCardsLog: document.getElementById("btn-cards-log"),
 
     // Log
     logCount: document.getElementById("log-count"),
@@ -436,12 +516,6 @@
   // -------------------------------------------------------------------------
   // 4. SCORING ENGINE (WITH DYNAMIC RARITY WEIGHTING)
   // -------------------------------------------------------------------------
-
-  /**
-   * Standard Dynamic Rarity Multiplier:
-   * - If explicitMatches === 0 -> 1.0
-   * - Otherwise -> 1 + (1 - prevalence)^2 * 1.5
-   */
   function getRarityMultiplier(explicitMatches, rosterCount, scaleFactor) {
     const factor = typeof scaleFactor === "number" ? scaleFactor : 1.5;
     if (!explicitMatches || rosterCount <= 0) return 1.0;
@@ -449,15 +523,10 @@
     return 1 + Math.pow(1 - prevalence, 2) * factor;
   }
 
-  /**
-   * Scores every alter in the active roster against the user's quiz answers.
-   * Returns a sorted array of scored result objects.
-   */
   function scoreAlters(answers, alters) {
     const N = alters.length;
     if (N === 0) return [];
 
-    // Initialize accumulators per alter
     const accumulators = alters.map(function (alter) {
       return {
         alter: alter,
@@ -468,7 +537,7 @@
       };
     });
 
-    // --- 4A. Evaluate 1–5 Scale Questions ---
+    // --- 4A. Evaluate 1–5 Scale Questions (including Energy) ---
     const scaleQuestions = QUESTIONS.filter(function (q) {
       return q.type === "scale";
     });
@@ -477,10 +546,9 @@
       const u = answers[q.id];
       if (u === null || u === undefined) return; // Skipped -> omit completely
 
-      // Count how many alters explicitly include u in [min, max]
       let explicitMatches = 0;
       for (let i = 0; i < N; i++) {
-        const range = alters[i].traits[q.id];
+        const range = alters[i].traits ? alters[i].traits[q.id] : null;
         if (Array.isArray(range) && u >= range[0] && u <= range[1]) {
           explicitMatches++;
         }
@@ -492,7 +560,7 @@
 
       for (let i = 0; i < N; i++) {
         const acc = accumulators[i];
-        const range = acc.alter.traits[q.id];
+        const range = acc.alter.traits ? acc.alter.traits[q.id] : null;
 
         if (!Array.isArray(range)) {
           // Wildcard "any": no rarity boost, neutral-positive 0.68 at 0.5 * baseWeight
@@ -546,7 +614,7 @@
 
       let explicitMatches = 0;
       for (let i = 0; i < N; i++) {
-        const aRange = alters[i].traits.age;
+        const aRange = alters[i].traits ? alters[i].traits.age : null;
         if (Array.isArray(aRange) && uMin <= aRange[1] && aRange[0] <= uMax) {
           explicitMatches++;
         }
@@ -558,7 +626,7 @@
 
       for (let i = 0; i < N; i++) {
         const acc = accumulators[i];
-        const aRange = acc.alter.traits.age;
+        const aRange = acc.alter.traits ? acc.alter.traits.age : null;
 
         if (!Array.isArray(aRange)) {
           const w = 0.5 * 3.0 * spanFactor;
@@ -599,18 +667,16 @@
       }
     }
 
-    // --- 4C. Evaluate Multi-Select Questions (Q10 Wants & Q11 Colors) ---
+    // --- 4C. Evaluate Multi-Select Questions (Q11 Wants & Q12 Colors) ---
     [
       { id: "wants", prefix: "Wants", baseWeight: 1.2 },
       { id: "colors", prefix: "Color", baseWeight: 1.2 }
     ].forEach(function (cfg) {
       const selected = Array.isArray(answers[cfg.id]) ? answers[cfg.id] : [];
       const k = selected.length;
-      if (k === 0) return; // Skipped -> omit completely
+      if (k === 0) return;
 
       const baseEffWeight = cfg.baseWeight / (1 + 0.35 * (k - 1));
-
-      // Per-option rarity weight
       const optionWeights = {};
       let totalSelectedOptWeight = 0;
 
@@ -635,7 +701,6 @@
         const alterList = acc.alter[cfg.id];
 
         if (!Array.isArray(alterList)) {
-          // Wildcard "any"
           const w = 0.5 * baseEffWeight;
           const s = 0.68;
           acc.weightedScoreSum += s * w;
@@ -670,7 +735,6 @@
         acc.totalWeightSum += explicitEffWeight;
 
         if (hits > 0) {
-          // Sort matched options by rarity descending so standout matches show first
           matchedItems.sort(function (a, b) {
             return b.weight - a.weight;
           });
@@ -693,7 +757,6 @@
       const rawRatio = acc.totalWeightSum > 0 ? acc.weightedScoreSum / acc.totalWeightSum : 0;
       const pct = clamp(Math.round(rawRatio * 100), 0, 100);
 
-      // Prefer explicit matched reasons; fall back to wildcard reasons only if none matched
       const sourceReasons =
         acc.explicitReasons.length > 0 ? acc.explicitReasons : acc.wildcardReasons;
 
@@ -719,7 +782,6 @@
       };
     });
 
-    // Deterministic sort: pct desc -> rawRatio desc -> alphabetical name asc
     results.sort(function (a, b) {
       if (b.pct !== a.pct) return b.pct - a.pct;
       if (Math.abs(b.rawRatio - a.rawRatio) > 1e-9) return b.rawRatio - a.rawRatio;
@@ -738,6 +800,10 @@
     state.quiz.ageDraft = [18, 25];
     state.quiz.viewingResults = false;
     state.quiz.viewingLogEntryId = null;
+    state.quiz.pendingRun = null;
+    state.quiz.selectedIds = new Set();
+    state.quiz.manualPickerOpen = false;
+    state.quiz.isSaved = false;
 
     dom.quizResults.classList.add("hidden");
     dom.quizStage.classList.remove("hidden");
@@ -750,6 +816,7 @@
     const stepNum = state.quiz.index + 1;
 
     dom.quizCounter.textContent = stepNum + " / " + total;
+    dom.quizProgressTrack.setAttribute("aria-valuemax", String(total));
     dom.quizProgressTrack.setAttribute("aria-valuenow", String(stepNum));
     dom.quizProgressFill.style.width = ((stepNum / total) * 100).toFixed(2) + "%";
 
@@ -790,7 +857,6 @@
     dom.quizQuestionContainer.appendChild(slide);
 
     if (direction === "forward" || direction === "back") {
-      // Force layout before triggering calm slide/fade transition
       void slide.offsetWidth;
       slide.classList.remove("enter-from-right", "enter-from-left");
       slide.classList.add("is-visible");
@@ -802,7 +868,6 @@
   function updateQuizNextButtonState() {
     const q = QUESTIONS[state.quiz.index];
     if (q.type === "age") {
-      // Age slider always displays a valid range ready to confirm (or Skip to omit)
       dom.btnQuizNext.disabled = false;
       return;
     }
@@ -861,12 +926,6 @@
     return wrap;
   }
 
-  /**
-   * Custom 0–100 Dual-Handle Range Slider
-   * - Supports exact age (both thumbs on the same value)
-   * - Smart stacked-thumb disambiguation so thumbs NEVER get stuck together
-   * - Full mobile touch & desktop pointer support + keyboard arrows
-   */
   function buildDualAgeSlider() {
     const initial = Array.isArray(state.quiz.answers.age)
       ? state.quiz.answers.age.slice()
@@ -951,7 +1010,6 @@
         subEl.textContent = "years";
       }
 
-      // When stacked at 100, keep min thumb above so dragging left works cleanly
       if (minVal === maxVal && minVal === 100) {
         thumbMin.style.zIndex = "3";
         thumbMax.style.zIndex = "2";
@@ -976,7 +1034,7 @@
       return clamp(Math.round(pct * 100), 0, 100);
     }
 
-    let activeThumb = null; // "min" | "max" | "stacked"
+    let activeThumb = null;
     let activePointerId = null;
 
     function startDrag(which, e) {
@@ -985,7 +1043,6 @@
       trackArea.setPointerCapture(e.pointerId);
 
       if (minVal === maxVal) {
-        // Resolve which thumb moves on the very first drag delta so they never jam
         activeThumb = "stacked";
       } else {
         activeThumb = which;
@@ -1003,7 +1060,6 @@
       startDrag("max", e);
     });
 
-    // Tapping anywhere on the track snaps the closest thumb and begins dragging
     trackArea.addEventListener("pointerdown", function (e) {
       if (e.target === thumbMin || e.target === thumbMax) return;
       e.preventDefault();
@@ -1065,7 +1121,6 @@
     trackArea.addEventListener("pointerup", endDrag);
     trackArea.addEventListener("pointercancel", endDrag);
 
-    // Keyboard accessibility for both thumbs
     function handleThumbKey(which, e) {
       const step = e.shiftKey ? 5 : 1;
       if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
@@ -1153,8 +1208,6 @@
 
   function handleQuizNext() {
     const q = QUESTIONS[state.quiz.index];
-
-    // If user tapped Next on Age without dragging, commit the visible draft range
     if (q.type === "age" && state.quiz.answers.age === null) {
       state.quiz.answers.age = state.quiz.ageDraft.slice();
     }
@@ -1169,8 +1222,6 @@
 
   function handleQuizSkip() {
     const q = QUESTIONS[state.quiz.index];
-
-    // Explicitly clear this question's answer so it is completely omitted from scoring
     if (q.type === "multi") {
       state.quiz.answers[q.id] = [];
     } else {
@@ -1202,6 +1253,7 @@
       "role",
       "clarity",
       "talkativeness",
+      "energy",
       "groundedness",
       "bodyGender"
     ];
@@ -1210,6 +1262,10 @@
     });
   }
 
+  /**
+   * Completing the quiz calculates results and enters the manual confirmation
+   * screen WITHOUT saving to localStorage until the user confirms & clicks Save.
+   */
   function completeQuiz() {
     if (state.alters.length === 0) {
       showToast("Add at least one alter in the Alters tab first.");
@@ -1225,7 +1281,6 @@
     const top5 = allScored.slice(0, 5);
     const topScore = top5.length > 0 ? top5[0].pct : 0;
 
-    // Identify all alters tied within 5 percentage points of #1
     const tiedTopAlters = allScored
       .filter(function (item) {
         return topScore - item.pct <= COFRONT_THRESHOLD;
@@ -1239,39 +1294,41 @@
         };
       });
 
-    const entry = {
-      id: generateId("log"),
+    state.quiz.pendingRun = {
       timestamp: new Date().toISOString(),
       answers: deepClone(state.quiz.answers),
-      tiedTopAlters: tiedTopAlters,
-      top5: top5
+      allScored: allScored,
+      top5: top5,
+      tiedTopAlters: tiedTopAlters
     };
-
-    // Save immediately to localStorage
-    state.log.unshift(entry);
-    saveLog(state.log);
-
-    // Render Results View
+    state.quiz.selectedIds = new Set();
+    state.quiz.manualPickerOpen = false;
+    state.quiz.isSaved = false;
     state.quiz.viewingResults = true;
     state.quiz.viewingLogEntryId = null;
-    renderResultsView(entry, false);
+
+    renderPendingResultsView();
   }
 
   // -------------------------------------------------------------------------
-  // 6. RESULTS RENDERER & CARD THEME BUILDER
+  // 6. RESULTS RENDERER (MANUAL CONFIRMATION & SAVED LOG VIEWER)
   // -------------------------------------------------------------------------
-  function renderResultsView(entry, fromLog) {
+  function renderPendingResultsView() {
+    const run = state.quiz.pendingRun;
+    if (!run) return;
+
     dom.quizStage.classList.add("hidden");
     dom.quizResults.classList.remove("hidden");
 
-    dom.btnBackToLog.classList.toggle("hidden", !fromLog);
-    dom.resultsFooterActions.classList.toggle("hidden", fromLog);
+    dom.btnBackToLog.classList.add("hidden");
+    dom.resultsFooterActions.classList.remove("hidden");
+    dom.btnSaveLog.classList.remove("hidden");
 
-    dom.resultsTitle.textContent = fromLog ? "Saved Check-In" : "Check-In Results";
-    dom.resultsTimestamp.textContent = formatDateTime(entry.timestamp);
+    dom.resultsTitle.textContent = "Check-In Results";
+    dom.resultsTimestamp.textContent = formatDateTime(run.timestamp);
 
     // Co-Front / Blurry Banner
-    const tied = Array.isArray(entry.tiedTopAlters) ? entry.tiedTopAlters : [];
+    const tied = Array.isArray(run.tiedTopAlters) ? run.tiedTopAlters : [];
     if (tied.length > 1) {
       const names = tied
         .map(function (t) {
@@ -1287,12 +1344,307 @@
       dom.cofrontBanner.innerHTML = "";
     }
 
-    // Stacked Top 5 Cards
+    dom.resultsInstruction.classList.toggle("hidden", state.quiz.isSaved);
+    dom.resultsManualSection.classList.toggle("hidden", state.quiz.isSaved);
+    dom.resultsManualPicker.classList.toggle("hidden", !state.quiz.manualPickerOpen || state.quiz.isSaved);
+
+    // Top 5 Cards with interactive Confirm toggle buttons
     dom.resultsCards.innerHTML = "";
-    (entry.top5 || []).forEach(function (resultItem, index) {
-      const card = buildResultCardElement(resultItem, index + 1);
+    run.top5.forEach(function (resultItem, index) {
+      const isSelected = state.quiz.selectedIds.has(resultItem.id);
+      const card = buildResultCardElement(resultItem, {
+        rankLabel: "#" + (index + 1),
+        showPct: true,
+        selectable: !state.quiz.isSaved,
+        selected: isSelected,
+        lockedConfirmed: state.quiz.isSaved && isSelected,
+        onToggle: function () {
+          togglePendingAlterSelection(resultItem.id);
+        }
+      });
       dom.resultsCards.appendChild(card);
     });
+
+    // If already saved and user confirmed alters outside Top 5, show them too
+    if (state.quiz.isSaved) {
+      const top5Ids = new Set(
+        run.top5.map(function (item) {
+          return item.id;
+        })
+      );
+      run.allScored.forEach(function (item) {
+        if (state.quiz.selectedIds.has(item.id) && !top5Ids.has(item.id)) {
+          const extraCard = buildResultCardElement(item, {
+            rankLabel: "Manual Pick",
+            showPct: true,
+            selectable: false,
+            selected: true,
+            lockedConfirmed: true
+          });
+          dom.resultsCards.insertBefore(extraCard, dom.resultsCards.firstChild);
+        }
+      });
+    }
+
+    renderManualRosterPicker(run);
+    updateSaveLogButtonState();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function renderManualRosterPicker(run) {
+    dom.resultsManualChips.innerHTML = "";
+    const sortedAlpha = run.allScored.slice().sort(function (a, b) {
+      return a.name.localeCompare(b.name);
+    });
+
+    sortedAlpha.forEach(function (item) {
+      const isSel = state.quiz.selectedIds.has(item.id);
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "manual-picker-chip" + (isSel ? " selected" : "");
+      chip.dataset.alterId = item.id;
+      chip.setAttribute("aria-pressed", isSel ? "true" : "false");
+      chip.innerHTML =
+        '<span class="manual-chip-dot" style="background:' + escapeHtml(item.accentColor || "#9096a2") + '"></span>' +
+        '<span class="manual-chip-name">' + escapeHtml(item.name) + "</span>" +
+        '<span class="manual-chip-pct">' + item.pct + "%</span>";
+
+      chip.addEventListener("click", function () {
+        togglePendingAlterSelection(item.id);
+      });
+
+      dom.resultsManualChips.appendChild(chip);
+    });
+  }
+
+  function togglePendingAlterSelection(alterId) {
+    if (state.quiz.isSaved || !state.quiz.pendingRun) return;
+
+    if (state.quiz.selectedIds.has(alterId)) {
+      state.quiz.selectedIds.delete(alterId);
+    } else {
+      state.quiz.selectedIds.add(alterId);
+    }
+
+    // Sync Top 5 cards in place (smooth, no scroll jump)
+    Array.from(dom.resultsCards.querySelectorAll(".result-card[data-alter-id]")).forEach(function (cardEl) {
+      const id = cardEl.dataset.alterId;
+      const isSel = state.quiz.selectedIds.has(id);
+      cardEl.classList.toggle("is-selected", isSel);
+      const btn = cardEl.querySelector(".card-select-btn");
+      if (btn) {
+        btn.classList.toggle("is-selected", isSel);
+        btn.setAttribute("aria-pressed", isSel ? "true" : "false");
+        btn.innerHTML = isSel ? "Confirmed ✓" : "Select";
+      }
+    });
+
+    // Sync manual picker chips in place
+    Array.from(dom.resultsManualChips.querySelectorAll(".manual-picker-chip")).forEach(function (chipEl) {
+      const isSel = state.quiz.selectedIds.has(chipEl.dataset.alterId);
+      chipEl.classList.toggle("selected", isSel);
+      chipEl.setAttribute("aria-pressed", isSel ? "true" : "false");
+    });
+
+    updateSaveLogButtonState();
+  }
+
+  function updateSaveLogButtonState() {
+    if (state.quiz.isSaved) {
+      dom.btnSaveLog.disabled = true;
+      dom.btnSaveLog.classList.add("btn-saved-state");
+      dom.btnSaveLog.textContent = "Saved to Log \u2713";
+      return;
+    }
+
+    const count = state.quiz.selectedIds.size;
+    dom.btnSaveLog.classList.remove("btn-saved-state");
+    dom.btnSaveLog.disabled = count === 0;
+    dom.btnSaveLog.textContent = count > 1 ? "Save to Log (" + count + ")" : "Save to Log";
+  }
+
+  function handleSaveConfirmedQuizRun() {
+    if (state.quiz.isSaved || !state.quiz.pendingRun) return;
+    if (state.quiz.selectedIds.size === 0) return;
+
+    const run = state.quiz.pendingRun;
+    const confirmedFull = run.allScored.filter(function (item) {
+      return state.quiz.selectedIds.has(item.id);
+    });
+
+    if (confirmedFull.length === 0) return;
+
+    const confirmedAlters = confirmedFull.map(function (item) {
+      return {
+        id: item.id,
+        name: item.name,
+        pct: item.pct,
+        accentColor: item.accentColor
+      };
+    });
+
+    const entry = {
+      id: generateId("log"),
+      timestamp: run.timestamp,
+      manual: false,
+      answers: deepClone(run.answers),
+      confirmedAlters: confirmedAlters,
+      confirmedSnapshots: deepClone(confirmedFull),
+      tiedTopAlters: deepClone(run.tiedTopAlters),
+      top5: deepClone(run.top5)
+    };
+
+    state.log.unshift(entry);
+    saveLog(state.log);
+
+    state.quiz.isSaved = true;
+    state.quiz.manualPickerOpen = false;
+    renderPendingResultsView();
+    showToast("Saved to Log \u2713");
+  }
+
+  function handleDiscardQuizRun() {
+    openConfirmDialog(
+      "Discard check-in?",
+      "This run won't be saved to your Log or Stats.",
+      function () {
+        startFreshQuiz();
+        showToast("Check-in discarded.");
+      }
+    );
+  }
+
+  /**
+   * Renders a previously saved Log entry (supports confirmed quiz logs,
+   * manual Cards logs, and legacy pre-update logs seamlessly).
+   */
+  function renderSavedLogResultsView(entry) {
+    dom.quizStage.classList.add("hidden");
+    dom.quizResults.classList.remove("hidden");
+
+    dom.btnBackToLog.classList.remove("hidden");
+    dom.resultsFooterActions.classList.add("hidden");
+    dom.resultsInstruction.classList.add("hidden");
+    dom.resultsManualSection.classList.add("hidden");
+    dom.resultsManualPicker.classList.add("hidden");
+
+    const isManual = Boolean(entry.manual);
+    dom.resultsTitle.textContent = isManual ? "Manual Log" : "Saved Check-In";
+    dom.resultsTimestamp.textContent = formatDateTime(entry.timestamp);
+
+    const loggedAlters = getEntryLoggedAlters(entry);
+    const confirmedIdSet = new Set(
+      loggedAlters.map(function (a) {
+        return a.id;
+      })
+    );
+
+    if (isManual) {
+      dom.cofrontBanner.classList.add("hidden");
+      dom.cofrontBanner.innerHTML = "";
+      dom.resultsCards.innerHTML = "";
+
+      const snapshots =
+        Array.isArray(entry.cardSnapshots) && entry.cardSnapshots.length > 0
+          ? entry.cardSnapshots
+          : loggedAlters.map(function (a) {
+              const live = state.alters.find(function (x) {
+                return x.id === a.id;
+              });
+              return live ? buildGalleryCardSnapshot(live) : {
+                id: a.id,
+                name: a.name,
+                themeClass: null,
+                accentColor: a.accentColor || "#9096a2",
+                theme: { accent: a.accentColor || "#9096a2", customOverride: true },
+                reasons: ["Logged manually"]
+              };
+            });
+
+      snapshots.forEach(function (snap) {
+        const card = buildResultCardElement(snap, {
+          rankLabel: "Logged",
+          showPct: false,
+          selectable: false,
+          selected: false,
+          lockedConfirmed: false
+        });
+        dom.resultsCards.appendChild(card);
+      });
+    } else {
+      // Quiz log entry
+      const hasExplicitConfirmed =
+        Array.isArray(entry.confirmedAlters) && entry.confirmedAlters.length > 0;
+
+      if (hasExplicitConfirmed) {
+        const names = entry.confirmedAlters
+          .map(function (a) {
+            return a.name + (typeof a.pct === "number" ? " (" + a.pct + "%)" : "");
+          })
+          .join(", ");
+        dom.cofrontBanner.innerHTML =
+          '<span class="cofront-label">' +
+            (entry.confirmedAlters.length > 1 ? "Confirmed Co-Front" : "Confirmed") +
+          "</span>" +
+          '<span class="cofront-names">' + escapeHtml(names) + "</span>";
+        dom.cofrontBanner.classList.remove("hidden");
+      } else {
+        // Legacy pre-update log fallback
+        const tied = Array.isArray(entry.tiedTopAlters) ? entry.tiedTopAlters : [];
+        if (tied.length > 1) {
+          const names = tied
+            .map(function (t) {
+              return t.name;
+            })
+            .join(", ");
+          dom.cofrontBanner.innerHTML =
+            '<span class="cofront-label">Possible Co-Front / Blurry</span>' +
+            '<span class="cofront-names">' + escapeHtml(names) + "</span>";
+          dom.cofrontBanner.classList.remove("hidden");
+        } else {
+          dom.cofrontBanner.classList.add("hidden");
+          dom.cofrontBanner.innerHTML = "";
+        }
+      }
+
+      dom.resultsCards.innerHTML = "";
+
+      // Show any manually confirmed alters that were outside the Top 5 first
+      const top5List = Array.isArray(entry.top5) ? entry.top5 : [];
+      const top5Ids = new Set(
+        top5List.map(function (item) {
+          return item.id;
+        })
+      );
+
+      if (Array.isArray(entry.confirmedSnapshots)) {
+        entry.confirmedSnapshots.forEach(function (snap) {
+          if (!top5Ids.has(snap.id)) {
+            const extraCard = buildResultCardElement(snap, {
+              rankLabel: "Manual Pick",
+              showPct: true,
+              selectable: false,
+              selected: true,
+              lockedConfirmed: true
+            });
+            dom.resultsCards.appendChild(extraCard);
+          }
+        });
+      }
+
+      // Render saved Top 5 snapshot
+      top5List.forEach(function (resultItem, index) {
+        const wasConfirmed = hasExplicitConfirmed && confirmedIdSet.has(resultItem.id);
+        const card = buildResultCardElement(resultItem, {
+          rankLabel: "#" + (index + 1),
+          showPct: true,
+          selectable: false,
+          selected: wasConfirmed,
+          lockedConfirmed: wasConfirmed
+        });
+        dom.resultsCards.appendChild(card);
+      });
+    }
 
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -1331,42 +1683,309 @@
     );
   }
 
-  function buildResultCardElement(item, rank) {
+  /**
+   * Shared stylized card builder used by Quiz Results, Saved Logs, Cards Gallery,
+   * and Alter Editor Live Preview.
+   */
+  function buildResultCardElement(item, options) {
+    const opts = Object.assign(
+      {
+        rankLabel: "",
+        showPct: true,
+        selectable: false,
+        selected: false,
+        lockedConfirmed: false,
+        isGallery: false,
+        selectText: "Select",
+        selectedText: "Confirmed \u2713",
+        onToggle: null
+      },
+      options || {}
+    );
+
     const card = document.createElement("article");
     card.className = "result-card";
+    if (item.id) card.dataset.alterId = item.id;
+    if (opts.selected) card.classList.add("is-selected");
+    if (opts.isGallery) card.classList.add("gallery-card");
     applyCardTheme(card, item);
 
+    const reasonsList = Array.isArray(item.reasons) ? item.reasons : [];
     const reasonsHtml =
-      item.reasons && item.reasons.length > 0
-        ? item.reasons
+      reasonsList.length > 0
+        ? reasonsList
             .map(function (r) {
               return '<span class="reason-tag">' + escapeHtml(r) + "</span>";
             })
             .join("")
-        : '<span class="result-card-empty-reason">Broad / flexible trait match</span>';
+        : opts.showPct
+        ? '<span class="result-card-empty-reason">Broad / flexible trait match</span>'
+        : "";
+
+    let rightSlotHtml = "";
+    if (opts.showPct) {
+      rightSlotHtml =
+        '<div class="result-card-score">' +
+          '<span class="result-card-pct">' + item.pct + "%</span>" +
+          '<span class="result-card-pct-label">match</span>' +
+        "</div>";
+    } else if (opts.selectable) {
+      rightSlotHtml =
+        '<div class="result-card-score">' +
+          '<button type="button" class="card-select-btn' + (opts.selected ? " is-selected" : "") + '" aria-pressed="' + (opts.selected ? "true" : "false") + '">' +
+            escapeHtml(opts.selected ? opts.selectedText : opts.selectText) +
+          "</button>" +
+        "</div>";
+    }
+
+    let actionFooterHtml = "";
+    if (opts.showPct && opts.selectable) {
+      actionFooterHtml =
+        '<div class="card-action-row">' +
+          '<button type="button" class="card-select-btn' + (opts.selected ? " is-selected" : "") + '" aria-pressed="' + (opts.selected ? "true" : "false") + '">' +
+            escapeHtml(opts.selected ? opts.selectedText : opts.selectText) +
+          "</button>" +
+        "</div>";
+    } else if (opts.lockedConfirmed) {
+      actionFooterHtml =
+        '<div class="card-action-row">' +
+          '<span class="card-confirmed-pill">Confirmed ✓</span>' +
+        "</div>";
+    }
+
+    const rankHtml = opts.rankLabel
+      ? '<span class="result-card-rank">' + escapeHtml(opts.rankLabel) + "</span>"
+      : "";
+
+    const bodyHtml =
+      reasonsHtml
+        ? '<div class="result-card-divider"></div><div class="result-card-reasons">' + reasonsHtml + "</div>"
+        : "";
 
     card.innerHTML =
       '<div class="result-card-inner">' +
         '<div class="result-card-top">' +
           '<div class="result-card-identity">' +
-            '<span class="result-card-rank">#' + rank + "</span>" +
+            rankHtml +
             '<h2 class="result-card-name">' + escapeHtml(item.name) + "</h2>" +
           "</div>" +
-          '<div class="result-card-score">' +
-            '<span class="result-card-pct">' + item.pct + "%</span>" +
-            '<span class="result-card-pct-label">match</span>' +
-          "</div>" +
+          rightSlotHtml +
         "</div>" +
-        '<div class="result-card-divider"></div>' +
-        '<div class="result-card-reasons">' + reasonsHtml + "</div>" +
+        bodyHtml +
+        actionFooterHtml +
       "</div>";
+
+    if (opts.selectable && typeof opts.onToggle === "function") {
+      const btn = card.querySelector(".card-select-btn");
+      if (btn) {
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          opts.onToggle();
+        });
+      }
+      if (opts.isGallery) {
+        card.addEventListener("click", function () {
+          opts.onToggle();
+        });
+      }
+    }
 
     return card;
   }
 
   // -------------------------------------------------------------------------
-  // 7. LOG TAB
+  // 7. CARDS GALLERY TAB & MANUAL FRONTING LOG
   // -------------------------------------------------------------------------
+  function buildGalleryCardSnapshot(alter) {
+    const details = [];
+
+    if (Array.isArray(alter.traits && alter.traits.age)) {
+      const a = alter.traits.age;
+      details.push("Age " + (a[0] === a[1] ? a[0] : a[0] + "–" + a[1]));
+    } else {
+      details.push("Age: any");
+    }
+
+    if (Array.isArray(alter.traits && alter.traits.gender)) {
+      const g = alter.traits.gender;
+      details.push("Gender " + (g[0] === g[1] ? g[0] : g[0] + "–" + g[1]));
+    }
+
+    if (Array.isArray(alter.colors) && alter.colors.length > 0) {
+      details.push(alter.colors.slice(0, 2).join(" · "));
+    }
+
+    return {
+      id: alter.id,
+      name: alter.name,
+      themeClass: alter.themeClass,
+      accentColor: alter.accentColor,
+      theme: deepClone(alter.theme),
+      reasons: details
+    };
+  }
+
+  function renderCardsView() {
+    const query = (dom.cardsSearch.value || "").trim().toLowerCase();
+    const filtered = state.alters.filter(function (a) {
+      return !query || a.name.toLowerCase().indexOf(query) !== -1;
+    });
+
+    dom.cardsGallery.innerHTML = "";
+
+    if (filtered.length === 0) {
+      dom.cardsGallery.innerHTML =
+        '<div class="empty-state"><p class="empty-title">No matching alters</p></div>';
+      updateCardsStickyBar();
+      return;
+    }
+
+    filtered.forEach(function (alter) {
+      const isSel = state.cards.selectedIds.has(alter.id);
+      const snap = buildGalleryCardSnapshot(alter);
+
+      const card = buildResultCardElement(snap, {
+        rankLabel: "",
+        showPct: false,
+        selectable: true,
+        selected: isSel,
+        isGallery: true,
+        selectText: "Select",
+        selectedText: "Selected \u2713",
+        onToggle: function () {
+          toggleGalleryAlterSelection(alter.id);
+        }
+      });
+
+      dom.cardsGallery.appendChild(card);
+    });
+
+    updateCardsStickyBar();
+  }
+
+  function toggleGalleryAlterSelection(alterId) {
+    if (state.cards.isLogging) return;
+
+    if (state.cards.selectedIds.has(alterId)) {
+      state.cards.selectedIds.delete(alterId);
+    } else {
+      state.cards.selectedIds.add(alterId);
+    }
+
+    const cardEl = dom.cardsGallery.querySelector('.gallery-card[data-alter-id="' + alterId + '"]');
+    if (cardEl) {
+      const isSel = state.cards.selectedIds.has(alterId);
+      cardEl.classList.toggle("is-selected", isSel);
+      const btn = cardEl.querySelector(".card-select-btn");
+      if (btn) {
+        btn.classList.toggle("is-selected", isSel);
+        btn.setAttribute("aria-pressed", isSel ? "true" : "false");
+        btn.innerHTML = isSel ? "Selected ✓" : "Select";
+      }
+    }
+
+    updateCardsStickyBar();
+  }
+
+  function updateCardsStickyBar() {
+    const selectedAlters = state.alters.filter(function (a) {
+      return state.cards.selectedIds.has(a.id);
+    });
+
+    const showBar = state.activeTab === "cards" && selectedAlters.length > 0;
+    dom.cardsStickyBar.classList.toggle("hidden", !showBar);
+    dom.views.cards.classList.toggle("has-sticky-bar", showBar);
+
+    if (selectedAlters.length > 0) {
+      dom.cardsSelectedNames.textContent = selectedAlters
+        .map(function (a) {
+          return a.name;
+        })
+        .join(", ");
+    }
+
+    if (!state.cards.isLogging) {
+      dom.btnCardsLog.disabled = selectedAlters.length === 0;
+      dom.btnCardsLog.textContent = "Log Fronting";
+      dom.btnCardsLog.classList.remove("btn-saved-state");
+    }
+  }
+
+  function clearCardsSelection() {
+    if (state.cards.isLogging) return;
+    state.cards.selectedIds.clear();
+    Array.from(dom.cardsGallery.querySelectorAll(".gallery-card")).forEach(function (cardEl) {
+      cardEl.classList.remove("is-selected");
+      const btn = cardEl.querySelector(".card-select-btn");
+      if (btn) {
+        btn.classList.remove("is-selected");
+        btn.setAttribute("aria-pressed", "false");
+        btn.textContent = "Select";
+      }
+    });
+    updateCardsStickyBar();
+  }
+
+  function handleLogManualFronting() {
+    if (state.cards.isLogging) return;
+
+    const selectedAlters = state.alters.filter(function (a) {
+      return state.cards.selectedIds.has(a.id);
+    });
+    if (selectedAlters.length === 0) return;
+
+    state.cards.isLogging = true;
+
+    const confirmedAlters = selectedAlters.map(function (a) {
+      return {
+        id: a.id,
+        name: a.name,
+        pct: null,
+        accentColor:
+          a.theme && a.theme.customOverride ? a.theme.accent : a.accentColor || "#9096a2"
+      };
+    });
+
+    const cardSnapshots = selectedAlters.map(buildGalleryCardSnapshot);
+
+    const entry = {
+      id: generateId("log"),
+      timestamp: new Date().toISOString(),
+      manual: true,
+      confirmedAlters: confirmedAlters,
+      cardSnapshots: cardSnapshots
+    };
+
+    state.log.unshift(entry);
+    saveLog(state.log);
+
+    dom.btnCardsLog.disabled = true;
+    dom.btnCardsLog.classList.add("btn-saved-state");
+    dom.btnCardsLog.textContent = "Logged \u2713";
+    showToast("Logged \u2713");
+
+    setTimeout(function () {
+      state.cards.isLogging = false;
+      clearCardsSelection();
+    }, 700);
+  }
+
+  // -------------------------------------------------------------------------
+  // 8. LOG TAB (BACKWARDS COMPATIBLE + CONFIRMED + MANUAL ENTRIES)
+  // -------------------------------------------------------------------------
+  function getEntryLoggedAlters(entry) {
+    if (Array.isArray(entry.confirmedAlters) && entry.confirmedAlters.length > 0) {
+      return entry.confirmedAlters;
+    }
+    if (Array.isArray(entry.tiedTopAlters) && entry.tiedTopAlters.length > 0) {
+      return entry.tiedTopAlters;
+    }
+    if (Array.isArray(entry.top5) && entry.top5[0]) {
+      return [entry.top5[0]];
+    }
+    return [];
+  }
+
   function renderLogView() {
     const total = state.log.length;
     dom.logCount.textContent = total === 1 ? "1 entry" : total + " entries";
@@ -1388,31 +2007,37 @@
       mainBtn.type = "button";
       mainBtn.className = "log-card-main";
 
-      const tied =
-        Array.isArray(entry.tiedTopAlters) && entry.tiedTopAlters.length > 0
-          ? entry.tiedTopAlters
-          : entry.top5 && entry.top5[0]
-          ? [entry.top5[0]]
-          : [];
+      const isManual = Boolean(entry.manual);
+      const loggedAlters = getEntryLoggedAlters(entry);
+      const isCofront = loggedAlters.length > 1;
 
-      const isCofront = tied.length > 1;
-      const pillsHtml = tied
+      const pillsHtml = loggedAlters
         .map(function (t) {
           const dotColor = t.accentColor || getAlterAccentById(t.id);
+          const pctPart =
+            !isManual && typeof t.pct === "number"
+              ? '<span class="log-card-alter-pct">' + t.pct + "%</span>"
+              : "";
           return (
             '<span class="log-card-alter-pill">' +
               '<span class="log-card-alter-dot" style="background:' + escapeHtml(dotColor) + '"></span>' +
-              '<span>' + escapeHtml(t.name) + "</span>" +
-              '<span class="log-card-alter-pct">' + t.pct + "%</span>" +
+              "<span>" + escapeHtml(t.name) + "</span>" +
+              pctPart +
             "</span>"
           );
         })
         .join("");
 
+      const badgesHtml =
+        '<span class="log-card-badges">' +
+          (isManual ? '<span class="log-card-badge log-card-badge-manual">Manual</span>' : "") +
+          (isCofront ? '<span class="log-card-badge">Co-Front</span>' : "") +
+        "</span>";
+
       mainBtn.innerHTML =
         '<div class="log-card-top">' +
           '<span class="log-card-date">' + escapeHtml(formatDateTime(entry.timestamp)) + "</span>" +
-          (isCofront ? '<span class="log-card-badge">Co-Front</span>' : "") +
+          badgesHtml +
         "</div>" +
         '<div class="log-card-alters">' + pillsHtml + "</div>";
 
@@ -1457,16 +2082,15 @@
     state.quiz.viewingResults = true;
     state.quiz.viewingLogEntryId = entry.id;
 
-    // Show the results view inside view-quiz while keeping Log tab highlighted
     Object.keys(dom.views).forEach(function (key) {
       dom.views[key].classList.toggle("active", key === "quiz");
     });
 
-    renderResultsView(entry, true);
+    renderSavedLogResultsView(entry);
   }
 
   // -------------------------------------------------------------------------
-  // 8. STATS TAB
+  // 9. STATS TAB (COUNTS CONFIRMED QUIZ LOGS, MANUAL LOGS & LEGACY LOGS)
   // -------------------------------------------------------------------------
   function renderStatsView() {
     const totalCheckins = state.log.length;
@@ -1486,17 +2110,10 @@
     let cofrontCount = 0;
 
     state.log.forEach(function (entry) {
-      const tied =
-        Array.isArray(entry.tiedTopAlters) && entry.tiedTopAlters.length > 0
-          ? entry.tiedTopAlters
-          : entry.top5 && entry.top5[0]
-          ? [entry.top5[0]]
-          : [];
+      const loggedAlters = getEntryLoggedAlters(entry);
+      if (loggedAlters.length > 1) cofrontCount++;
 
-      if (tied.length > 1) cofrontCount++;
-
-      // Tie Rule: increment every alter in the tie
-      tied.forEach(function (t) {
+      loggedAlters.forEach(function (t) {
         const key = t.id || t.name.toLowerCase();
         if (!countsMap[key]) {
           countsMap[key] = {
@@ -1551,7 +2168,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // 9. ALTER MANAGER (CRUD, LIVE PREVIEW, JSON EXPORT / IMPORT, RESET)
+  // 10. ALTER MANAGER (CRUD, LIVE PREVIEW, JSON EXPORT / IMPORT, RESET)
   // -------------------------------------------------------------------------
   function renderAltersView() {
     const query = (dom.altersSearch.value || "").trim().toLowerCase();
@@ -1615,6 +2232,7 @@
             state.alters = state.alters.filter(function (a) {
               return a.id !== alter.id;
             });
+            state.cards.selectedIds.delete(alter.id);
             saveAlters(state.alters);
             renderAltersView();
             showToast(alter.name + " deleted.");
@@ -1627,7 +2245,6 @@
   }
 
   function populateAlterEditorStaticControls() {
-    // Font presets dropdown
     dom.fieldFontPreset.innerHTML = "";
     DATA.FONT_PRESETS.forEach(function (preset) {
       const opt = document.createElement("option");
@@ -1636,7 +2253,6 @@
       dom.fieldFontPreset.appendChild(opt);
     });
 
-    // Trait min/max rows
     dom.formTraitsContainer.innerHTML = "";
     TRAIT_EDITOR_META.forEach(function (meta) {
       const row = document.createElement("div");
@@ -1690,13 +2306,11 @@
       dom.formTraitsContainer.appendChild(row);
     });
 
-    // Q10 Wants checkboxes
     dom.formWantsChips.innerHTML = "";
     DATA.WANT_OPTIONS.forEach(function (opt) {
       dom.formWantsChips.appendChild(buildFormToggleChip("wants", opt));
     });
 
-    // Q11 Colors checkboxes
     dom.formColorsChips.innerHTML = "";
     DATA.COLOR_OPTIONS.forEach(function (opt) {
       dom.formColorsChips.appendChild(buildFormToggleChip("colors", opt));
@@ -1748,7 +2362,6 @@
     dom.fieldAlterId.value = isEdit ? alter.id : "";
     dom.fieldName.value = isEdit ? alter.name : "";
 
-    // Populate traits
     TRAIT_EDITOR_META.forEach(function (meta) {
       const row = dom.formTraitsContainer.querySelector('[data-trait-id="' + meta.id + '"]');
       const anyCheckbox = row.querySelector(".trait-any");
@@ -1756,7 +2369,7 @@
       const minEl = row.querySelector(".trait-min");
       const maxEl = row.querySelector(".trait-max");
 
-      const val = isEdit ? alter.traits[meta.id] : null;
+      const val = isEdit && alter.traits ? alter.traits[meta.id] : null;
       if (Array.isArray(val)) {
         anyCheckbox.checked = false;
         inputsWrap.classList.remove("is-disabled");
@@ -1770,7 +2383,6 @@
       }
     });
 
-    // Populate Wants (Q10)
     const wantsAny = isEdit ? alter.wants === null : false;
     dom.fieldWantsAny.checked = wantsAny;
     dom.formWantsChips.classList.toggle("is-disabled", wantsAny);
@@ -1780,7 +2392,6 @@
       input.parentElement.classList.toggle("is-checked", checked);
     });
 
-    // Populate Colors (Q11)
     const colorsAny = isEdit ? alter.colors === null : false;
     dom.fieldColorsAny.checked = colorsAny;
     dom.formColorsChips.classList.toggle("is-disabled", colorsAny);
@@ -1790,7 +2401,6 @@
       input.parentElement.classList.toggle("is-checked", checked);
     });
 
-    // Populate Aesthetic Controls
     const theme = isEdit && alter.theme ? alter.theme : {
       bgPrimary: "#1b2029",
       bgSecondary: "#28303d",
@@ -1855,11 +2465,17 @@
       themeClass: themeClass,
       theme: theme,
       pct: 94,
-      reasons: ["Felt age (20–26)", "Talkativeness: Quiet (2/5)"]
+      reasons: ["Felt age (20–26)", "Energy: Moderate (3/5)"]
     };
 
     dom.aestheticPreview.innerHTML = "";
-    dom.aestheticPreview.appendChild(buildResultCardElement(previewItem, 1));
+    dom.aestheticPreview.appendChild(
+      buildResultCardElement(previewItem, {
+        rankLabel: "#1",
+        showPct: true,
+        selectable: false
+      })
+    );
   }
 
   function handleSaveAlter(e) {
@@ -1878,7 +2494,6 @@
         })
       : null;
 
-    // Collect traits
     const traits = {};
     TRAIT_EDITOR_META.forEach(function (meta) {
       const row = dom.formTraitsContainer.querySelector('[data-trait-id="' + meta.id + '"]');
@@ -1892,14 +2507,12 @@
       }
     });
 
-    // Collect Wants
     const wants = dom.fieldWantsAny.checked
       ? null
       : Array.from(dom.formWantsChips.querySelectorAll("input:checked")).map(function (i) {
           return i.value;
         });
 
-    // Collect Colors
     const colors = dom.fieldColorsAny.checked
       ? null
       : Array.from(dom.formColorsChips.querySelectorAll("input:checked")).map(function (i) {
@@ -1956,7 +2569,7 @@
 
   function handleImportJsonFile(e) {
     const file = e.target.files && e.target.files[0];
-    e.target.value = ""; // Allow re-selecting the same file later
+    e.target.value = "";
     if (!file) return;
 
     const reader = new FileReader();
@@ -2007,7 +2620,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // 10. NAVIGATION, DIALOGS, HELPERS & INITIALIZATION
+  // 11. NAVIGATION, DIALOGS, HELPERS & INITIALIZATION
   // -------------------------------------------------------------------------
   function switchTab(tabName) {
     state.activeTab = tabName;
@@ -2024,16 +2637,17 @@
     });
 
     if (tabName === "quiz") {
-      // If we were inspecting a saved log entry, return to the active quiz state
       if (state.quiz.viewingLogEntryId) {
         state.quiz.viewingLogEntryId = null;
-        if (!state.quiz.viewingResults) {
+        if (state.quiz.pendingRun) {
+          renderPendingResultsView();
+        } else {
           dom.quizResults.classList.add("hidden");
           dom.quizStage.classList.remove("hidden");
-        } else {
-          startFreshQuiz();
         }
       }
+    } else if (tabName === "cards") {
+      renderCardsView();
     } else if (tabName === "log") {
       renderLogView();
     } else if (tabName === "stats") {
@@ -2042,6 +2656,7 @@
       renderAltersView();
     }
 
+    updateCardsStickyBar();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
@@ -2061,7 +2676,6 @@
     if (state.toastTimer) clearTimeout(state.toastTimer);
     dom.toast.textContent = message;
     dom.toast.classList.remove("hidden");
-    // Trigger reflow for smooth transition
     void dom.toast.offsetWidth;
     dom.toast.classList.add("show");
 
@@ -2154,12 +2768,23 @@
       );
     });
 
-    // Results Controls
+    // Results Confirmation & Manual Fallback Controls
+    dom.btnSaveLog.addEventListener("click", handleSaveConfirmedQuizRun);
     dom.btnRetakeQuiz.addEventListener("click", startFreshQuiz);
+    dom.btnDiscardRun.addEventListener("click", handleDiscardQuizRun);
+    dom.btnToggleManualPick.addEventListener("click", function () {
+      state.quiz.manualPickerOpen = !state.quiz.manualPickerOpen;
+      dom.resultsManualPicker.classList.toggle("hidden", !state.quiz.manualPickerOpen);
+    });
     dom.btnBackToLog.addEventListener("click", function () {
       state.quiz.viewingLogEntryId = null;
       switchTab("log");
     });
+
+    // Cards Gallery Controls
+    dom.cardsSearch.addEventListener("input", renderCardsView);
+    dom.btnCardsClear.addEventListener("click", clearCardsSelection);
+    dom.btnCardsLog.addEventListener("click", handleLogManualFronting);
 
     // Alters Manager Controls
     dom.altersSearch.addEventListener("input", renderAltersView);
@@ -2192,7 +2817,6 @@
       updateAestheticPreview();
     });
 
-    // Live Aesthetic Preview updates
     [
       dom.fieldName,
       dom.fieldBgPrimary,
@@ -2232,11 +2856,4 @@
 
   function init() {
     state.alters = loadAlters();
-    state.log = loadLog();
-    populateAlterEditorStaticControls();
-    bindEvents();
-    startFreshQuiz();
-  }
-
-  init();
-})();
+    state
