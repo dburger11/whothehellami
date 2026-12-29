@@ -1,8 +1,8 @@
 /**
  * alters.js
  * ---------------------------------------------------------------------------
- * Master option lists (Q10 & Q11), font presets, and the complete hardcoded
- * default roster of all 21 alters.
+ * Master option lists (Wants & Colors), font presets, and the complete
+ * hardcoded default roster of all 21 alters (including Energy scores).
  *
  * Editing tips:
  * - Renaming an item in WANT_OPTIONS or COLOR_OPTIONS automatically updates
@@ -16,7 +16,7 @@
   "use strict";
 
   // -------------------------------------------------------------------------
-  // Q10: "What do you wanna do right now?" (Alphabetical)
+  // Q11: "What do you wanna do right now?" (Alphabetical)
   // -------------------------------------------------------------------------
   const WANT_OPTIONS = [
     "Argue",
@@ -39,7 +39,7 @@
   ];
 
   // -------------------------------------------------------------------------
-  // Q11: "What's your favorite color?" (Alphabetical)
+  // Q12: "What's your favorite color?" (Alphabetical)
   // -------------------------------------------------------------------------
   const COLOR_OPTIONS = [
     "Black",
@@ -62,7 +62,7 @@
     "White"
   ];
 
-  // Subtle dot swatch hints for Q11 chips (tiny muted dots so quiz stays neutral)
+  // Subtle dot swatch hints for Color chips (tiny muted dots so quiz stays neutral)
   const COLOR_SWATCHES = {
     "Black": "#202226",
     "Blue": "#4a78c2",
@@ -105,7 +105,7 @@
   ];
 
   // -------------------------------------------------------------------------
-  // Complete Hardcoded Roster of All 21 Alters
+  // Complete Hardcoded Roster of All 21 Alters (with Energy scores)
   // -------------------------------------------------------------------------
   const DEFAULT_ALTERS = [
     {
@@ -121,6 +121,7 @@
         role: null,
         clarity: [3, 5],
         talkativeness: [4, 5],
+        energy: [1, 4],
         groundedness: null,
         bodyGender: [4, 5]
       },
@@ -163,6 +164,7 @@
         role: null,
         clarity: null,
         talkativeness: [4, 5],
+        energy: [2, 5],
         groundedness: null,
         bodyGender: [2, 4]
       },
@@ -205,6 +207,7 @@
         role: null,
         clarity: [4, 5],
         talkativeness: [4, 5],
+        energy: [4, 5],
         groundedness: null,
         bodyGender: [4, 5]
       },
@@ -243,6 +246,7 @@
         role: [1, 2],
         clarity: null,
         talkativeness: [4, 5],
+        energy: [3, 5],
         groundedness: [3, 5],
         bodyGender: [2, 5]
       },
@@ -280,6 +284,7 @@
         role: [5, 5],
         clarity: [4, 5],
         talkativeness: [2, 5],
+        energy: null,
         groundedness: null,
         bodyGender: [2, 5]
       },
@@ -316,6 +321,7 @@
         role: [2, 4],
         clarity: null,
         talkativeness: [1, 3],
+        energy: [1, 3],
         groundedness: null,
         bodyGender: [4, 5]
       },
@@ -351,6 +357,7 @@
         role: null,
         clarity: null,
         talkativeness: [2, 4],
+        energy: [1, 3],
         groundedness: null,
         bodyGender: [3, 5]
       },
@@ -389,6 +396,7 @@
         role: null,
         clarity: [2, 5],
         talkativeness: [2, 4],
+        energy: null,
         groundedness: null,
         bodyGender: [3, 5]
       },
@@ -427,6 +435,7 @@
         role: [1, 3],
         clarity: [3, 5],
         talkativeness: [2, 4],
+        energy: null,
         groundedness: [3, 5],
         bodyGender: [2, 4]
       },
@@ -468,6 +477,7 @@
         role: null,
         clarity: [3, 5],
         talkativeness: [2, 5],
+        energy: null,
         groundedness: [2, 5],
         bodyGender: [2, 5]
       },
@@ -502,6 +512,7 @@
         role: null,
         clarity: null,
         talkativeness: [2, 5],
+        energy: null,
         groundedness: null,
         bodyGender: [3, 5]
       },
@@ -538,6 +549,7 @@
         role: [4, 5],
         clarity: [4, 5],
         talkativeness: [2, 4],
+        energy: null,
         groundedness: [3, 5],
         bodyGender: null
       },
@@ -576,6 +588,7 @@
         role: null,
         clarity: null,
         talkativeness: [3, 5],
+        energy: [2, 4],
         groundedness: [3, 5],
         bodyGender: null
       },
@@ -620,6 +633,7 @@
         role: null,
         clarity: [4, 5],
         talkativeness: [1, 4],
+        energy: null,
         groundedness: [4, 5],
         bodyGender: null
       },
@@ -660,6 +674,7 @@
         role: [1, 3],
         clarity: [2, 5],
         talkativeness: [4, 5],
+        energy: [3, 5],
         groundedness: null,
         bodyGender: null
       },
@@ -701,6 +716,7 @@
         role: [3, 5],
         clarity: [3, 5],
         talkativeness: [2, 5],
+        energy: [1, 4],
         groundedness: [2, 5],
         bodyGender: [4, 5]
       },
@@ -740,6 +756,7 @@
         role: [1, 3],
         clarity: [3, 5],
         talkativeness: [3, 5],
+        energy: [4, 5],
         groundedness: [3, 5],
         bodyGender: null
       },
@@ -778,6 +795,7 @@
         role: null,
         clarity: null,
         talkativeness: [1, 4],
+        energy: [1, 3],
         groundedness: null,
         bodyGender: null
       },
@@ -817,6 +835,7 @@
         role: [5, 5],
         clarity: [3, 5],
         talkativeness: null,
+        energy: null,
         groundedness: [2, 5],
         bodyGender: [4, 5]
       },
@@ -853,6 +872,7 @@
         role: [1, 3],
         clarity: null,
         talkativeness: null,
+        energy: null,
         groundedness: null,
         bodyGender: null
       },
@@ -892,6 +912,7 @@
         role: [3, 4],
         clarity: null,
         talkativeness: [1, 2],
+        energy: null,
         groundedness: null,
         bodyGender: null
       },
