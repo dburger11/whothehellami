@@ -48,12 +48,12 @@
         <div id="quiz-stage" class="quiz-stage">
           <header class="quiz-header">
             <div class="quiz-header-row">
-              <span id="quiz-counter" class="quiz-counter" aria-live="polite">1 / 11</span>
+              <span id="quiz-counter" class="quiz-counter" aria-live="polite">1 / 12</span>
               <button type="button" id="btn-quiz-restart" class="text-btn" title="Start over">
                 Reset
               </button>
             </div>
-            <div class="quiz-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="11" aria-valuenow="1">
+            <div class="quiz-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="12" aria-valuenow="1">
               <div id="quiz-progress-fill" class="quiz-progress-fill"></div>
             </div>
           </header>
@@ -77,7 +77,7 @@
           </footer>
         </div>
 
-        <!-- Results View (also used when opening a saved Log entry) -->
+        <!-- Results View (used for live quiz confirmation AND viewing saved Log entries) -->
         <div id="quiz-results" class="quiz-results hidden" aria-live="polite">
           <header id="results-header-bar" class="view-header results-header-bar">
             <div class="results-header-left">
@@ -94,15 +94,40 @@
             </div>
           </header>
 
-          <!-- Co-Front / Blurry Banner (shown when #2+ is within 5% of #1) -->
+          <!-- Co-Front / Blurry or Confirmed Summary Banner -->
           <div id="cofront-banner" class="cofront-banner hidden" role="status"></div>
 
-          <!-- Top 5 Stylized Alter Cards -->
+          <!-- Calm confirmation prompt for unsaved quiz runs -->
+          <p id="results-instruction" class="results-instruction hidden">
+            Select who feels right, then save to your log.
+          </p>
+
+          <!-- Stylized Alter Cards -->
           <div id="results-cards" class="results-cards"></div>
+
+          <!-- Manual Fallback & Discard Controls (unsaved quiz runs only) -->
+          <div id="results-manual-section" class="results-manual-section hidden">
+            <div class="results-manual-actions">
+              <button type="button" id="btn-toggle-manual-pick" class="btn btn-secondary btn-sm">
+                None of these / Pick manually
+              </button>
+              <button type="button" id="btn-discard-run" class="btn btn-ghost btn-sm">
+                Discard / Don't Log
+              </button>
+            </div>
+
+            <div id="results-manual-picker" class="results-manual-picker hidden">
+              <p class="manual-picker-label">Pick one or more from full roster</p>
+              <div id="results-manual-chips" class="manual-picker-grid"></div>
+            </div>
+          </div>
 
           <!-- Bottom Actions -->
           <div id="results-footer-actions" class="results-footer-actions">
-            <button type="button" id="btn-retake-quiz" class="btn btn-primary btn-full">
+            <button type="button" id="btn-save-log" class="btn btn-primary btn-full" disabled>
+              Save to Log
+            </button>
+            <button type="button" id="btn-retake-quiz" class="btn btn-secondary btn-full">
               Retake Quiz
             </button>
           </div>
@@ -110,7 +135,32 @@
       </section>
 
       <!-- =====================================================
-           TAB 2: LOG VIEW
+           TAB 2: CARDS GALLERY VIEW (Manual Fronting Log)
+           ===================================================== -->
+      <section id="view-cards" class="app-view" aria-label="Alter Cards Gallery">
+        <header class="view-header">
+          <div>
+            <h1 class="view-title">Cards</h1>
+            <p class="view-subtitle">Select who's fronting to log without the quiz</p>
+          </div>
+        </header>
+
+        <div class="cards-toolbar">
+          <input
+            type="search"
+            id="cards-search"
+            class="input-control"
+            placeholder="Filter alters..."
+            autocomplete="off"
+            aria-label="Filter alter cards by name"
+          />
+        </div>
+
+        <div id="cards-gallery" class="cards-gallery"></div>
+      </section>
+
+      <!-- =====================================================
+           TAB 3: LOG VIEW
            ===================================================== -->
       <section id="view-log" class="app-view" aria-label="Check-in Log">
         <header class="view-header">
@@ -124,18 +174,18 @@
 
         <div id="log-empty" class="empty-state hidden">
           <p class="empty-title">No check-ins yet</p>
-          <p class="empty-desc">Completed quizzes will appear here.</p>
+          <p class="empty-desc">Confirmed quizzes and manual logs will appear here.</p>
         </div>
       </section>
 
       <!-- =====================================================
-           TAB 3: STATS VIEW
+           TAB 4: STATS VIEW
            ===================================================== -->
       <section id="view-stats" class="app-view" aria-label="Fronting Statistics">
         <header class="view-header">
           <div>
             <h1 class="view-title">Stats</h1>
-            <p class="view-subtitle">Top appearances across logged check-ins</p>
+            <p class="view-subtitle">Confirmed fronting appearances across your log</p>
           </div>
         </header>
 
@@ -158,12 +208,12 @@
 
         <div id="stats-empty" class="empty-state hidden">
           <p class="empty-title">No stats yet</p>
-          <p class="empty-desc">Complete a check-in to start tracking patterns.</p>
+          <p class="empty-desc">Save a check-in to start tracking patterns.</p>
         </div>
       </section>
 
       <!-- =====================================================
-           TAB 4: ALTERS MANAGER VIEW
+           TAB 5: ALTERS MANAGER VIEW
            ===================================================== -->
       <section id="view-alters" class="app-view" aria-label="Alter Manager">
         <header class="view-header view-header-split">
@@ -210,19 +260,41 @@
     </main>
 
     <!-- =====================================================
-         BOTTOM NAVIGATION BAR (Safe-Area Aware)
+         STICKY ACTION BAR FOR CARDS GALLERY MANUAL LOGGING
+         ===================================================== -->
+    <div id="cards-sticky-bar" class="cards-sticky-bar hidden" role="region" aria-label="Manual fronting selection">
+      <div class="cards-sticky-info">
+        <span class="cards-sticky-label">Selected</span>
+        <span id="cards-selected-names" class="cards-sticky-names"></span>
+      </div>
+      <div class="cards-sticky-actions">
+        <button type="button" id="btn-cards-clear" class="btn btn-ghost btn-sm">Clear</button>
+        <button type="button" id="btn-cards-log" class="btn btn-primary btn-sm">Log Fronting</button>
+      </div>
+    </div>
+
+    <!-- =====================================================
+         BOTTOM NAVIGATION BAR (5 Compact Tabs, Safe-Area Aware)
          ===================================================== -->
     <nav class="tab-bar" aria-label="Main Navigation">
       <button type="button" class="tab-item active" data-tab="quiz" aria-current="page">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="9"></circle>
           <circle cx="12" cy="12" r="3"></circle>
         </svg>
         <span>Quiz</span>
       </button>
 
+      <button type="button" class="tab-item" data-tab="cards">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="14" height="12" rx="2"></rect>
+          <path d="M7 20h12a2 2 0 0 0 2-2V9"></path>
+        </svg>
+        <span>Cards</span>
+      </button>
+
       <button type="button" class="tab-item" data-tab="log">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M8 6h13"></path>
           <path d="M8 12h13"></path>
           <path d="M8 18h13"></path>
@@ -234,7 +306,7 @@
       </button>
 
       <button type="button" class="tab-item" data-tab="stats">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="18" y1="20" x2="18" y2="10"></line>
           <line x1="12" y1="20" x2="12" y2="4"></line>
           <line x1="6" y1="20" x2="6" y2="14"></line>
@@ -243,7 +315,7 @@
       </button>
 
       <button type="button" class="tab-item" data-tab="alters">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"></path>
           <circle cx="10" cy="7" r="4"></circle>
           <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
@@ -284,10 +356,10 @@
           <div id="form-traits-container" class="form-traits-grid"></div>
         </div>
 
-        <!-- Q10: Wants to do -->
+        <!-- Q11: Wants to do -->
         <div class="form-section">
           <div class="form-section-header">
-            <h3 class="form-section-title">Wants to do (Q10)</h3>
+            <h3 class="form-section-title">Wants to do (Q11)</h3>
             <label class="toggle-chip">
               <input type="checkbox" id="field-wants-any" />
               <span>Any</span>
@@ -296,10 +368,10 @@
           <div id="form-wants-chips" class="form-chip-grid"></div>
         </div>
 
-        <!-- Q11: Favorite colors -->
+        <!-- Q12: Favorite colors -->
         <div class="form-section">
           <div class="form-section-header">
-            <h3 class="form-section-title">Favorite colors (Q11)</h3>
+            <h3 class="form-section-title">Favorite colors (Q12)</h3>
             <label class="toggle-chip">
               <input type="checkbox" id="field-colors-any" />
               <span>Any</span>
