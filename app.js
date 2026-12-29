@@ -375,8 +375,6 @@
         defaultMatch.traits &&
         Object.prototype.hasOwnProperty.call(defaultMatch.traits, "energy")
       ) {
-        // Populate newly introduced default Energy scores for untouched default alters;
-        // custom or unknown alters safely fallback to null ("any")
         val = defaultMatch.traits.energy;
       } else {
         val = null;
@@ -563,7 +561,6 @@
         const range = acc.alter.traits ? acc.alter.traits[q.id] : null;
 
         if (!Array.isArray(range)) {
-          // Wildcard "any": no rarity boost, neutral-positive 0.68 at 0.5 * baseWeight
           const w = 0.5 * q.weight;
           const s = 0.68;
           acc.weightedScoreSum += s * w;
@@ -1327,7 +1324,6 @@
     dom.resultsTitle.textContent = "Check-In Results";
     dom.resultsTimestamp.textContent = formatDateTime(run.timestamp);
 
-    // Co-Front / Blurry Banner
     const tied = Array.isArray(run.tiedTopAlters) ? run.tiedTopAlters : [];
     if (tied.length > 1) {
       const names = tied
@@ -1346,9 +1342,11 @@
 
     dom.resultsInstruction.classList.toggle("hidden", state.quiz.isSaved);
     dom.resultsManualSection.classList.toggle("hidden", state.quiz.isSaved);
-    dom.resultsManualPicker.classList.toggle("hidden", !state.quiz.manualPickerOpen || state.quiz.isSaved);
+    dom.resultsManualPicker.classList.toggle(
+      "hidden",
+      !state.quiz.manualPickerOpen || state.quiz.isSaved
+    );
 
-    // Top 5 Cards with interactive Confirm toggle buttons
     dom.resultsCards.innerHTML = "";
     run.top5.forEach(function (resultItem, index) {
       const isSelected = state.quiz.selectedIds.has(resultItem.id);
@@ -1365,7 +1363,6 @@
       dom.resultsCards.appendChild(card);
     });
 
-    // If already saved and user confirmed alters outside Top 5, show them too
     if (state.quiz.isSaved) {
       const top5Ids = new Set(
         run.top5.map(function (item) {
@@ -1405,7 +1402,9 @@
       chip.dataset.alterId = item.id;
       chip.setAttribute("aria-pressed", isSel ? "true" : "false");
       chip.innerHTML =
-        '<span class="manual-chip-dot" style="background:' + escapeHtml(item.accentColor || "#9096a2") + '"></span>' +
+        '<span class="manual-chip-dot" style="background:' +
+          escapeHtml(item.accentColor || "#9096a2") +
+        '"></span>' +
         '<span class="manual-chip-name">' + escapeHtml(item.name) + "</span>" +
         '<span class="manual-chip-pct">' + item.pct + "%</span>";
 
@@ -1426,7 +1425,6 @@
       state.quiz.selectedIds.add(alterId);
     }
 
-    // Sync Top 5 cards in place (smooth, no scroll jump)
     Array.from(dom.resultsCards.querySelectorAll(".result-card[data-alter-id]")).forEach(function (cardEl) {
       const id = cardEl.dataset.alterId;
       const isSel = state.quiz.selectedIds.has(id);
@@ -1435,11 +1433,10 @@
       if (btn) {
         btn.classList.toggle("is-selected", isSel);
         btn.setAttribute("aria-pressed", isSel ? "true" : "false");
-        btn.innerHTML = isSel ? "Confirmed ✓" : "Select";
+        btn.textContent = isSel ? "Confirmed \u2713" : "Select";
       }
     });
 
-    // Sync manual picker chips in place
     Array.from(dom.resultsManualChips.querySelectorAll(".manual-picker-chip")).forEach(function (chipEl) {
       const isSel = state.quiz.selectedIds.has(chipEl.dataset.alterId);
       chipEl.classList.toggle("selected", isSel);
@@ -1514,10 +1511,6 @@
     );
   }
 
-  /**
-   * Renders a previously saved Log entry (supports confirmed quiz logs,
-   * manual Cards logs, and legacy pre-update logs seamlessly).
-   */
   function renderSavedLogResultsView(entry) {
     dom.quizStage.classList.add("hidden");
     dom.quizResults.classList.remove("hidden");
@@ -1551,14 +1544,16 @@
               const live = state.alters.find(function (x) {
                 return x.id === a.id;
               });
-              return live ? buildGalleryCardSnapshot(live) : {
-                id: a.id,
-                name: a.name,
-                themeClass: null,
-                accentColor: a.accentColor || "#9096a2",
-                theme: { accent: a.accentColor || "#9096a2", customOverride: true },
-                reasons: ["Logged manually"]
-              };
+              return live
+                ? buildGalleryCardSnapshot(live)
+                : {
+                    id: a.id,
+                    name: a.name,
+                    themeClass: null,
+                    accentColor: a.accentColor || "#9096a2",
+                    theme: { accent: a.accentColor || "#9096a2", customOverride: true },
+                    reasons: ["Logged manually"]
+                  };
             });
 
       snapshots.forEach(function (snap) {
@@ -1572,7 +1567,6 @@
         dom.resultsCards.appendChild(card);
       });
     } else {
-      // Quiz log entry
       const hasExplicitConfirmed =
         Array.isArray(entry.confirmedAlters) && entry.confirmedAlters.length > 0;
 
@@ -1589,7 +1583,6 @@
           '<span class="cofront-names">' + escapeHtml(names) + "</span>";
         dom.cofrontBanner.classList.remove("hidden");
       } else {
-        // Legacy pre-update log fallback
         const tied = Array.isArray(entry.tiedTopAlters) ? entry.tiedTopAlters : [];
         if (tied.length > 1) {
           const names = tied
@@ -1609,7 +1602,6 @@
 
       dom.resultsCards.innerHTML = "";
 
-      // Show any manually confirmed alters that were outside the Top 5 first
       const top5List = Array.isArray(entry.top5) ? entry.top5 : [];
       const top5Ids = new Set(
         top5List.map(function (item) {
@@ -1632,7 +1624,6 @@
         });
       }
 
-      // Render saved Top 5 snapshot
       top5List.forEach(function (resultItem, index) {
         const wasConfirmed = hasExplicitConfirmed && confirmedIdSet.has(resultItem.id);
         const card = buildResultCardElement(resultItem, {
@@ -1683,10 +1674,6 @@
     );
   }
 
-  /**
-   * Shared stylized card builder used by Quiz Results, Saved Logs, Cards Gallery,
-   * and Alter Editor Live Preview.
-   */
   function buildResultCardElement(item, options) {
     const opts = Object.assign(
       {
@@ -1732,7 +1719,9 @@
     } else if (opts.selectable) {
       rightSlotHtml =
         '<div class="result-card-score">' +
-          '<button type="button" class="card-select-btn' + (opts.selected ? " is-selected" : "") + '" aria-pressed="' + (opts.selected ? "true" : "false") + '">' +
+          '<button type="button" class="card-select-btn' +
+            (opts.selected ? " is-selected" : "") +
+          '" aria-pressed="' + (opts.selected ? "true" : "false") + '">' +
             escapeHtml(opts.selected ? opts.selectedText : opts.selectText) +
           "</button>" +
         "</div>";
@@ -1742,14 +1731,16 @@
     if (opts.showPct && opts.selectable) {
       actionFooterHtml =
         '<div class="card-action-row">' +
-          '<button type="button" class="card-select-btn' + (opts.selected ? " is-selected" : "") + '" aria-pressed="' + (opts.selected ? "true" : "false") + '">' +
+          '<button type="button" class="card-select-btn' +
+            (opts.selected ? " is-selected" : "") +
+          '" aria-pressed="' + (opts.selected ? "true" : "false") + '">' +
             escapeHtml(opts.selected ? opts.selectedText : opts.selectText) +
           "</button>" +
         "</div>";
     } else if (opts.lockedConfirmed) {
       actionFooterHtml =
         '<div class="card-action-row">' +
-          '<span class="card-confirmed-pill">Confirmed ✓</span>' +
+          '<span class="card-confirmed-pill">Confirmed \u2713</span>' +
         "</div>";
     }
 
@@ -1757,10 +1748,11 @@
       ? '<span class="result-card-rank">' + escapeHtml(opts.rankLabel) + "</span>"
       : "";
 
-    const bodyHtml =
-      reasonsHtml
-        ? '<div class="result-card-divider"></div><div class="result-card-reasons">' + reasonsHtml + "</div>"
-        : "";
+    const bodyHtml = reasonsHtml
+      ? '<div class="result-card-divider"></div><div class="result-card-reasons">' +
+          reasonsHtml +
+        "</div>"
+      : "";
 
     card.innerHTML =
       '<div class="result-card-inner">' +
@@ -1872,7 +1864,9 @@
       state.cards.selectedIds.add(alterId);
     }
 
-    const cardEl = dom.cardsGallery.querySelector('.gallery-card[data-alter-id="' + alterId + '"]');
+    const cardEl = dom.cardsGallery.querySelector(
+      '.gallery-card[data-alter-id="' + alterId + '"]'
+    );
     if (cardEl) {
       const isSel = state.cards.selectedIds.has(alterId);
       cardEl.classList.toggle("is-selected", isSel);
@@ -1880,7 +1874,7 @@
       if (btn) {
         btn.classList.toggle("is-selected", isSel);
         btn.setAttribute("aria-pressed", isSel ? "true" : "false");
-        btn.innerHTML = isSel ? "Selected ✓" : "Select";
+        btn.textContent = isSel ? "Selected \u2713" : "Select";
       }
     }
 
@@ -2743,14 +2737,12 @@
   // EVENT LISTENERS & BOOTSTRAP
   // -------------------------------------------------------------------------
   function bindEvents() {
-    // Bottom Navigation Tabs
     dom.tabButtons.forEach(function (btn) {
       btn.addEventListener("click", function () {
         switchTab(btn.dataset.tab);
       });
     });
 
-    // Quiz Controls
     dom.btnQuizNext.addEventListener("click", handleQuizNext);
     dom.btnQuizSkip.addEventListener("click", handleQuizSkip);
     dom.btnQuizBack.addEventListener("click", handleQuizBack);
@@ -2768,7 +2760,6 @@
       );
     });
 
-    // Results Confirmation & Manual Fallback Controls
     dom.btnSaveLog.addEventListener("click", handleSaveConfirmedQuizRun);
     dom.btnRetakeQuiz.addEventListener("click", startFreshQuiz);
     dom.btnDiscardRun.addEventListener("click", handleDiscardQuizRun);
@@ -2781,12 +2772,10 @@
       switchTab("log");
     });
 
-    // Cards Gallery Controls
     dom.cardsSearch.addEventListener("input", renderCardsView);
     dom.btnCardsClear.addEventListener("click", clearCardsSelection);
     dom.btnCardsLog.addEventListener("click", handleLogManualFronting);
 
-    // Alters Manager Controls
     dom.altersSearch.addEventListener("input", renderAltersView);
     dom.btnAddAlter.addEventListener("click", function () {
       openAlterModal(null);
@@ -2798,7 +2787,6 @@
     dom.importJsonInput.addEventListener("change", handleImportJsonFile);
     dom.btnResetDefaults.addEventListener("click", handleResetDefaults);
 
-    // Alter Modal Form Events
     dom.btnCloseModal.addEventListener("click", closeAlterModal);
     dom.btnCancelAlter.addEventListener("click", closeAlterModal);
     dom.alterModal.addEventListener("click", function (e) {
@@ -2832,7 +2820,6 @@
       el.addEventListener("change", updateAestheticPreview);
     });
 
-    // Confirm Modal Events
     dom.btnConfirmCancel.addEventListener("click", closeConfirmDialog);
     dom.confirmModal.addEventListener("click", function (e) {
       if (e.target === dom.confirmModal) closeConfirmDialog();
@@ -2843,7 +2830,6 @@
       if (typeof cb === "function") cb();
     });
 
-    // Escape key closes open modals
     document.addEventListener("keydown", function (e) {
       if (e.key !== "Escape") return;
       if (!dom.confirmModal.classList.contains("hidden")) {
@@ -2856,4 +2842,11 @@
 
   function init() {
     state.alters = loadAlters();
-    state
+    state.log = loadLog();
+    populateAlterEditorStaticControls();
+    bindEvents();
+    startFreshQuiz();
+  }
+
+  init();
+})();
