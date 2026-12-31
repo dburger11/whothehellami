@@ -25,11 +25,15 @@
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%230e0f11'/%3E%3Ccircle cx='90' cy='90' r='50' fill='none' stroke='%23eceef2' stroke-width='6' stroke-opacity='0.9'/%3E%3Ccircle cx='90' cy='90' r='20' fill='none' stroke='%239096a2' stroke-width='5'/%3E%3Ccircle cx='90' cy='90' r='6' fill='%23eceef2'/%3E%3C/svg%3E"
   />
 
-  <!-- Google Fonts for Base UI + All 21 Bespoke Alter Card Themes -->
+  <!-- Google Fonts for Base UI, 21 Bespoke Alter Themes & Custom Card Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Anton&family=Caveat:wght@500;600;700&family=Cinzel+Decorative:wght@400;700&family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Courier+Prime:wght@400;700&family=Great+Vibes&family=Inter:wght@300;400;500;600;700;800&family=Oswald:wght@500;600;700&family=Patrick+Hand&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Quicksand:wght@500;600;700&family=Rye&family=Share+Tech+Mono&display=swap"
+    rel="stylesheet"
+  />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Creepster&family=Dancing+Script:wght@600;700&family=Fredoka:wght@500;600;700&family=Indie+Flower&family=Lora:ital,wght@0,500;0,600;0,700;1,500&family=Orbitron:wght@500;600;700&family=Permanent+Marker&family=Pirata+One&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&family=Special+Elite&display=swap"
     rel="stylesheet"
   />
 
@@ -394,6 +398,12 @@
           <div id="aesthetic-preview" class="aesthetic-preview"></div>
 
           <div id="aesthetic-controls" class="aesthetic-controls">
+            <!-- Quick One-Tap Color Palettes (populated by app.js) -->
+            <div class="palette-presets-wrap">
+              <span class="palette-presets-label">Quick Palettes</span>
+              <div id="palette-presets-grid" class="palette-presets-grid"></div>
+            </div>
+
             <div class="color-picker-row">
               <label class="color-field">
                 <span>Primary BG</span>
@@ -448,7 +458,21 @@
                   <option value="grid-terminal">Tech Grid</option>
                   <option value="soft-floral">Soft Petals</option>
                   <option value="bold-stripe">Bold Contrast</option>
+                  <option value="starry-night">Starry Night</option>
+                  <option value="art-deco">Art Deco</option>
+                  <option value="neon-glow">Neon Glow</option>
+                  <option value="halftone">Halftone / Comic</option>
+                  <option value="checkered">Checkered / Pixel</option>
+                  <option value="cozy-dots">Cozy Dots</option>
+                  <option value="distressed-paper">Distressed / Paper</option>
+                  <option value="diagonal-stripes">Diagonal Stripes</option>
+                  <option value="velvet-vignette">Velvet Vignette</option>
+                  <option value="broken-glass">Broken Glass / Cracked</option>
                 </select>
+              </label>
+              <label class="select-field select-field-full">
+                <span>Background Watermark Icon</span>
+                <select id="field-icon" class="input-control"></select>
               </label>
             </div>
           </div>
