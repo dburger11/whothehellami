@@ -20,8 +20,8 @@
     "Eat",
     "Get out of the house",
     "Get something done",
-    "Option A",
-    "Option B",
+    "Cum",
+    "Suck Dick",
     "Scream",
     "Shower",
     "Sleep",
@@ -292,9 +292,9 @@
         bodyGender: [2, 4]
       },
       wants: [
-        "Option B",
+        "Suck Dick",
         "Cry",
-        "Option A",
+        "Cum",
         "Smoke",
         "Bully someone",
         "Be taken care of",
@@ -337,7 +337,7 @@
       },
       wants: [
         "Eat",
-        "Option A",
+        "Cum",
         "Get out of the house",
         "Something creative",
         "Get something done",
@@ -377,7 +377,7 @@
       },
       wants: [
         "Eat",
-        "Option A",
+        "Cum",
         "Snuggle",
         "Get out of the house",
         "Be taken care of"
@@ -492,7 +492,7 @@
       wants: [
         "Smoke",
         "Sleep",
-        "Option A",
+        "Cum",
         "Eat",
         "Get out of the house",
         "Veg out"
@@ -577,8 +577,8 @@
         "Bully someone",
         "Be taken care of",
         "Scream",
-        "Option B",
-        "Option A"
+        "Suck Dick",
+        "Cum"
       ],
       colors: ["Purple", "Gray"],
       theme: {
@@ -613,7 +613,7 @@
         bodyGender: [2, 5]
       },
       wants: [
-        "Option A",
+        "Cum",
         "Bully someone"
       ],
       colors: ["Red", "Black"],
@@ -690,7 +690,7 @@
         "Eat",
         "Get out of the house",
         "Sleep",
-        "Option A",
+        "Cum",
         "Snuggle",
         "Take care of someone"
       ],
@@ -727,13 +727,13 @@
         bodyGender: null
       },
       wants: [
-        "Option A",
+        "Cum",
         "Bully someone",
         "Sleep",
         "Cry",
         "Get out of the house",
         "Get something done",
-        "Option B",
+        "Suck Dick",
         "Something creative",
         "Take care of someone",
         "Snuggle",
@@ -817,7 +817,7 @@
       wants: [
         "Eat",
         "Cry",
-        "Option A",
+        "Cum",
         "Be taken care of",
         "Bully someone",
         "Snuggle",
@@ -860,7 +860,7 @@
       wants: [
         "Eat",
         "Sleep",
-        "Option A",
+        "Cum",
         "Take care of someone",
         "Snuggle",
         "Get out of the house",
@@ -943,7 +943,7 @@
         "Sleep",
         "Smoke",
         "Cry",
-        "Option A",
+        "Cum",
         "Be taken care of",
         "Shower"
       ],
@@ -1022,7 +1022,7 @@
         "Sleep",
         "Snuggle",
         "Be taken care of",
-        "Option B",
+        "Suck Dick",
         "Veg out",
         "Get out of the house"
       ],
