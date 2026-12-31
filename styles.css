@@ -2797,3 +2797,311 @@ h1, h2, h3, p {
   color: var(--text);
   border: 1px solid var(--border-strong);
 }
+
+/* ==========================================================================
+   9. CARD CUSTOMIZATION EXPANSION
+      - Quick Color Palette Presets & Full-Width Icon Select
+      - 10 New Custom Card Vibes / Patterns
+      - Subtle Background Watermark Icon (.card-watermark)
+   (Append these rules to the bottom of styles.css)
+   ========================================================================== */
+
+/* Full-width select row for the Background Watermark Icon dropdown */
+.select-field-full {
+  grid-column: 1 / -1;
+}
+
+/* Quick Color Palette Presets in Alter Editor */
+.palette-presets-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.palette-presets-label {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.palette-presets-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.palette-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 5px 10px 5px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 500;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease,
+    transform 120ms ease;
+}
+
+.palette-preset-btn:hover {
+  background: var(--surface-elevated);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.palette-preset-btn:active {
+  transform: scale(0.97);
+}
+
+.palette-preset-btn.is-active {
+  border-color: var(--text);
+  color: var(--text);
+  background: var(--surface-elevated);
+}
+
+.palette-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  position: relative;
+  overflow: hidden;
+}
+
+.palette-swatch-accent {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 45%;
+}
+
+/* --------------------------------------------------------------------------
+   10 NEW CUSTOM CARD VIBES / PATTERNS
+   -------------------------------------------------------------------------- */
+
+/* 1. Starry Night — twinkling starfield specks + deep vignette */
+.alter-theme-custom.vibe-starry-night {
+  background:
+    radial-gradient(circle at 16% 24%, rgba(255, 255, 255, 0.55) 1px, transparent 1.5px),
+    radial-gradient(circle at 72% 18%, rgba(255, 255, 255, 0.65) 1.2px, transparent 2px),
+    radial-gradient(circle at 86% 42%, rgba(255, 255, 255, 0.45) 1px, transparent 1.5px),
+    radial-gradient(circle at 44% 14%, rgba(255, 255, 255, 0.5) 1px, transparent 1.6px),
+    radial-gradient(circle at 28% 78%, rgba(255, 255, 255, 0.45) 1px, transparent 1.6px),
+    radial-gradient(circle at 64% 72%, rgba(255, 255, 255, 0.6) 1.2px, transparent 2px),
+    radial-gradient(circle at 92% 82%, rgba(255, 255, 255, 0.4) 1px, transparent 1.5px),
+    radial-gradient(circle at 52% 48%, transparent 38%, rgba(0, 0, 0, 0.42) 100%),
+    linear-gradient(150deg, var(--card-bg-1, #16181c), var(--card-bg-2, #262930));
+}
+
+/* 2. Art Deco — geometric double-line framing + corner accents */
+.alter-theme-custom.vibe-art-deco::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px solid var(--card-accent, #c7d6a8);
+  opacity: 0.48;
+  border-radius: calc(var(--card-radius, 14px) * 0.45);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.alter-theme-custom.vibe-art-deco::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  background:
+    linear-gradient(var(--card-accent, #c7d6a8), var(--card-accent, #c7d6a8)) top left / 18px 2px no-repeat,
+    linear-gradient(var(--card-accent, #c7d6a8), var(--card-accent, #c7d6a8)) top left / 2px 18px no-repeat,
+    linear-gradient(var(--card-accent, #c7d6a8), var(--card-accent, #c7d6a8)) top right / 18px 2px no-repeat,
+    linear-gradient(var(--card-accent, #c7d6a8), var(--card-accent, #c7d6a8)) top right / 2px 18px no-repeat,
+    linear-gradient(var(--card-accent, #c7d6a8), var(--card-accent, #c7d6a8)) bottom left / 18px 2px no-repeat,
+    linear-gradient(var(--card-accent, #c7d6a8), var(--card-accent, #c7d6a8)) bottom left / 2px 18px no-repeat,
+    linear-gradient(var(--card-accent, #c7d6a8), var(--card-accent, #c7d6a8)) bottom right / 18px 2px no-repeat,
+    linear-gradient(var(--card-accent, #c7d6a8), var(--card-accent, #c7d6a8)) bottom right / 2px 18px no-repeat;
+  opacity: 0.8;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 3. Neon Glow — luminous outer & inner accent glow */
+.alter-theme-custom.vibe-neon-glow {
+  border-width: 1.5px;
+  box-shadow:
+    inset 0 0 18px color-mix(in srgb, var(--card-accent, #3ce8ff) 24%, transparent),
+    0 0 16px color-mix(in srgb, var(--card-accent, #3ce8ff) 32%, transparent),
+    0 10px 26px rgba(0, 0, 0, 0.55);
+}
+
+.alter-theme-custom.vibe-neon-glow .result-card-name,
+.alter-theme-custom.vibe-neon-glow .result-card-pct {
+  text-shadow: 0 0 12px color-mix(in srgb, var(--card-accent, #3ce8ff) 55%, transparent);
+}
+
+/* 4. Halftone / Comic — retro dot shading clustered in the corner */
+.alter-theme-custom.vibe-halftone::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--card-accent, #eceef2) 38%, transparent) 1.6px,
+    transparent 1.9px
+  );
+  background-size: 9px 9px;
+  mask-image: radial-gradient(circle at 100% 100%, rgba(0, 0, 0, 0.85) 0%, transparent 64%);
+  -webkit-mask-image: radial-gradient(circle at 100% 100%, rgba(0, 0, 0, 0.85) 0%, transparent 64%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 5. Checkered / Pixel — subtle 2-tone checkerboard border trim along top & bottom */
+.alter-theme-custom.vibe-checkered::before,
+.alter-theme-custom.vibe-checkered::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 10px;
+  background-image: repeating-conic-gradient(
+    color-mix(in srgb, var(--card-accent, #eceef2) 48%, transparent) 0% 25%,
+    transparent 0% 50%
+  );
+  background-size: 10px 10px;
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.alter-theme-custom.vibe-checkered::before {
+  top: 0;
+}
+
+.alter-theme-custom.vibe-checkered::after {
+  bottom: 0;
+}
+
+/* 6. Cozy Dots — soft airy polka-dot texture */
+.alter-theme-custom.vibe-cozy-dots::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle, color-mix(in srgb, var(--card-accent, #ffffff) 22%, transparent) 2.5px, transparent 3px),
+    radial-gradient(circle, color-mix(in srgb, var(--card-accent, #ffffff) 16%, transparent) 2px, transparent 2.5px);
+  background-size: 28px 28px;
+  background-position: 0 0, 14px 14px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 7. Distressed / Paper — horizontal paper grain + softly shaded edges */
+.alter-theme-custom.vibe-distressed-paper {
+  box-shadow:
+    inset 0 0 28px rgba(0, 0, 0, 0.24),
+    0 10px 26px rgba(0, 0, 0, 0.38);
+}
+
+.alter-theme-custom.vibe-distressed-paper::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 1px,
+      transparent 1px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.03) 0px,
+      rgba(0, 0, 0, 0.03) 2px,
+      transparent 2px,
+      transparent 11px
+    );
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 8. Diagonal Stripes — clean muted diagonal pin-stripes */
+.alter-theme-custom.vibe-diagonal-stripes::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--card-accent, #ffffff) 12%, transparent) 0px,
+    color-mix(in srgb, var(--card-accent, #ffffff) 12%, transparent) 2px,
+    transparent 2px,
+    transparent 14px
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 9. Velvet Vignette — deep moody edges with soft center glow */
+.alter-theme-custom.vibe-velvet-vignette {
+  background:
+    radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--card-accent, #ffffff) 16%, transparent) 0%, transparent 56%),
+    radial-gradient(ellipse at 50% 50%, transparent 32%, rgba(0, 0, 0, 0.56) 100%),
+    linear-gradient(150deg, var(--card-bg-1, #16181c), var(--card-bg-2, #262930));
+}
+
+/* 10. Broken Glass / Cracked — subtle angular shard/prism lines */
+.alter-theme-custom.vibe-broken-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(128deg, transparent 36%, color-mix(in srgb, var(--card-accent, #ffffff) 26%, transparent) 36.6%, transparent 37.4%),
+    linear-gradient(42deg, transparent 58%, color-mix(in srgb, var(--card-accent, #ffffff) 22%, transparent) 58.5%, transparent 59.3%),
+    linear-gradient(166deg, transparent 64%, color-mix(in srgb, var(--card-accent, #ffffff) 18%, transparent) 64.4%, transparent 65.1%),
+    linear-gradient(22deg, transparent 22%, color-mix(in srgb, var(--card-accent, #ffffff) 16%, transparent) 22.4%, transparent 23%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* --------------------------------------------------------------------------
+   SUBTLE BACKGROUND WATERMARK ICON (.card-watermark)
+   -------------------------------------------------------------------------- */
+.card-watermark {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  width: 118px;
+  height: 118px;
+  z-index: 1;
+  pointer-events: none;
+  color: var(--card-accent, currentColor);
+  opacity: 0.19;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-6deg);
+}
+
+.card-watermark svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Slightly smaller watermark inside the Alter Editor live mini-preview */
+.aesthetic-preview .card-watermark {
+  width: 88px;
+  height: 88px;
+  right: 6px;
+  bottom: 2px;
+}
